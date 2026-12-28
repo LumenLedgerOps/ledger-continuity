@@ -1,0 +1,21 @@
+{
+  "_embedded": {
+    "records": [
+      {
+        "sequence": 3,
+        "hash": "3",
+        "prev_hash": "2"
+      },
+      {
+        "sequence": 1,
+        "hash": "1",
+        "prev_hash": "0"
+      },
+      {
+        "sequence": 2,
+        "hash": "2",
+        "prev_hash": "1"
+      }
+    ]
+  }
+}
