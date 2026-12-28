@@ -46,7 +46,22 @@ def natural(value):
     return int(value)
 
 
-def analyze(data):
+def analyze(data, first_sequence=None, last_sequence=None):
+    if first_sequence is not None:
+        first_sequence = natural(first_sequence)
+        if first_sequence == 0:
+            raise ValueError("first sequence must be positive")
+    if last_sequence is not None:
+        last_sequence = natural(last_sequence)
+        if last_sequence == 0:
+            raise ValueError("last sequence must be positive")
+    if (
+        first_sequence is not None
+        and last_sequence is not None
+        and first_sequence > last_sequence
+    ):
+        raise ValueError("first sequence must not exceed last sequence")
+
     rows = records(data)
     seen = {}
     duplicates = []
@@ -63,12 +78,57 @@ def analyze(data):
         seen[n] = row
     gaps, broken = [], []
     ordered = sorted(seen)
-    for a, b in itertools.pairwise(ordered):
+    bounded = first_sequence is not None or last_sequence is not None
+    checked = ordered
+    if bounded:
+        checked = [
+            n
+            for n in ordered
+            if (first_sequence is None or n >= first_sequence)
+            and (last_sequence is None or n <= last_sequence)
+        ]
+    for a, b in itertools.pairwise(checked):
         if b > a + 1:
             gaps.append([a + 1, b - 1])
-        elif seen[b]["prev_hash"] != seen[a]["hash"]:
+    for a, b in itertools.pairwise(ordered):
+        if b == a + 1 and seen[b]["prev_hash"] != seen[a]["hash"]:
             broken.append(b)
-    return {"gaps": gaps, "broken": broken, "duplicates": sorted(duplicates)}
+
+    result = {"gaps": gaps, "broken": broken, "duplicates": sorted(duplicates)}
+    if bounded:
+        missing_prefix = None
+        if first_sequence is not None and (
+            not checked or checked[0] > first_sequence
+        ):
+            prefix_end = checked[0] - 1 if checked else last_sequence
+            missing_prefix = [first_sequence, prefix_end]
+
+        missing_suffix = None
+        if last_sequence is not None and (not checked or checked[-1] < last_sequence):
+            suffix_start = checked[-1] + 1 if checked else first_sequence
+            missing_suffix = [suffix_start, last_sequence]
+
+        extras = [
+            n
+            for n in ordered
+            if (first_sequence is not None and n < first_sequence)
+            or (last_sequence is not None and n > last_sequence)
+        ]
+        extra_ranges = []
+        for n in extras:
+            if extra_ranges and n == extra_ranges[-1][1] + 1:
+                extra_ranges[-1][1] = n
+            else:
+                extra_ranges.append([n, n])
+
+        result["expected_range"] = {
+            "expected_first": first_sequence,
+            "expected_last": last_sequence,
+            "missing_prefix": missing_prefix,
+            "missing_suffix": missing_suffix,
+            "extra": extra_ranges,
+        }
+    return result
 
 
 def timing(data, limit):
@@ -131,6 +191,18 @@ def main():
         "--check", action="store_true", help="exit 2 on anomalies or an empty export"
     )
     parser.add_argument(
+        "--first-sequence",
+        type=natural,
+        metavar="N",
+        help="expect the export to include sequence N or later",
+    )
+    parser.add_argument(
+        "--last-sequence",
+        type=natural,
+        metavar="N",
+        help="expect the export to include sequence N or earlier",
+    )
+    parser.add_argument(
         "--pages",
         type=int,
         default=None,
@@ -145,6 +217,14 @@ def main():
     args = parser.parse_args()
     if args.max_close_seconds == 0:
         parser.error("threshold must be positive")
+    if args.first_sequence == 0 or args.last_sequence == 0:
+        parser.error("expected ledger sequences must be positive")
+    if (
+        args.first_sequence is not None
+        and args.last_sequence is not None
+        and args.first_sequence > args.last_sequence
+    ):
+        parser.error("--first-sequence must not exceed --last-sequence")
     if args.pages is not None and (
         not (args.testnet or args.mainnet) or not 1 <= args.pages <= 20
     ):
@@ -160,8 +240,19 @@ def main():
             if args.testnet or args.mainnet
             else json.load(sys.stdin)
         )
-        result = analyze(data)
-        failed = args.check and (not records(data) or any(result.values()))
+        result = analyze(data, args.first_sequence, args.last_sequence)
+        failed = args.check and (
+            not records(data)
+            or any(result[key] for key in ("gaps", "broken", "duplicates"))
+        )
+        if args.check and "expected_range" in result:
+            expected_range = result["expected_range"]
+            if (
+                expected_range["missing_prefix"]
+                or expected_range["missing_suffix"]
+                or expected_range["extra"]
+            ):
+                failed = True
         if args.max_close_seconds:
             stats = timing(data, args.max_close_seconds)
             result["timing"] = stats
