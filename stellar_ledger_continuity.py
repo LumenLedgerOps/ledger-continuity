@@ -4,6 +4,7 @@ import argparse
 import itertools
 import json
 import sys
+from datetime import datetime
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -70,6 +71,40 @@ def analyze(data):
     return {"gaps": gaps, "broken": broken, "duplicates": sorted(duplicates)}
 
 
+def timing(data, limit):
+    """Inspect elapsed seconds only between consecutive linked ledger closes."""
+    if type(limit) is not int or limit < 1:
+        raise ValueError("expected positive interval threshold")
+    times = {}
+    for row in records(data):
+        seq = natural(row["sequence"])
+        stamp = datetime.fromisoformat(row["closed_at"])
+        if stamp.tzinfo is None or stamp.microsecond:
+            raise ValueError("close times require a timezone and whole seconds")
+        pair = (stamp, row["hash"], row["prev_hash"])
+        if seq in times and times[seq] != pair:
+            raise ValueError(f"conflicting close data for {seq}")
+        times[seq] = pair
+    samples = []
+    alerts = []
+    for a, b in itertools.pairwise(sorted(times)):
+        if b != a + 1 or times[b][2] != times[a][1]:
+            continue
+        seconds = int((times[b][0] - times[a][0]).total_seconds())
+        if seconds <= 0 or seconds > limit:
+            alerts.append({"ledger": b, "seconds": seconds})
+        if seconds > 0:
+            samples.append(seconds)
+    samples.sort()
+    return {
+        "limit_seconds": limit,
+        "valid_intervals": len(samples),
+        "p95_seconds": samples[(95 * len(samples) - 1) // 100] if samples else None,
+        "max_seconds": max(samples, default=None),
+        "alerts": alerts,
+    }
+
+
 def fetch(url):
     with urlopen(url, timeout=20) as response:
         return json.load(response)
@@ -77,7 +112,7 @@ def fetch(url):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", action="version", version="%(prog)s 0.1.0")
+    parser.add_argument("--version", action="version", version="%(prog)s 0.2.0")
     parser.add_argument(
         "--save-input", metavar="PATH", help="write replayable input JSON to a new file"
     )
@@ -101,7 +136,15 @@ def main():
         default=None,
         help="fetch 1 to 20 Horizon pages of up to 100 records each",
     )
+    parser.add_argument(
+        "--max-close-seconds",
+        type=natural,
+        metavar="N",
+        help="flag linked closes over N seconds or non-increasing timestamps",
+    )
     args = parser.parse_args()
+    if args.max_close_seconds == 0:
+        parser.error("threshold must be positive")
     if args.pages is not None and (
         not (args.testnet or args.mainnet) or not 1 <= args.pages <= 20
     ):
@@ -119,6 +162,11 @@ def main():
         )
         result = analyze(data)
         failed = args.check and (not records(data) or any(result.values()))
+        if args.max_close_seconds:
+            stats = timing(data, args.max_close_seconds)
+            result["timing"] = stats
+            if args.check and (stats["alerts"] or not stats["valid_intervals"]):
+                failed = True
         output = json.dumps(result, indent=2, sort_keys=True)
         if args.save_input:
             with open(args.save_input, "x", encoding="utf-8") as stream:

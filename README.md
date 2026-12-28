@@ -18,6 +18,16 @@ The last command should produce no differences. Use a fresh filename for each ca
 
 Use `--mainnet` for read-only access to the public Stellar network. Without a network option the command reads stdin. Snapshots do not record the network, so keep the network name in your filename.
 
+## Monitor ledger close intervals
+
+```sh
+stellar-ledger-continuity --testnet --max-close-seconds 10 --check
+```
+
+Choose a threshold for your own monitoring policy. Ten seconds is an example. The tool sorts by sequence, collapses identical duplicates and ignores intervals across gaps and mismatched parent hashes. It reports the nearest-rank p95 and maximum of positive elapsed times in seconds. Each alert names the later ledger. A non-increasing timestamp triggers an alert. An interval equal to the limit passes.
+
+With both flags, exit status 2 covers continuity failures, timing alerts and samples without a valid interval. Missing or conflicting timestamps return 1. Without the timing flag the original checks remain unchanged. This measures ledger close timestamps, independent of Horizon response latency.
+
 ## Python integration
 
 ```python
