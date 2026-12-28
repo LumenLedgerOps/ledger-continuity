@@ -1,113 +1,15 @@
-"""Detect missing ledger ranges, duplicate sequences and broken adjacent parent links in unordered exports."""
+"""Compatibility entry point for source checkouts."""
 
-import argparse
-import itertools
-import json
-import sys
-from urllib.parse import urlencode
-from urllib.request import urlopen
+from stellar_ledger_continuity import (
+    URL,
+    analyze,
+    fetch,
+    fetch_pages,
+    main,
+    natural,
+    records,
+)
 
-URL = "https://horizon-testnet.stellar.org/ledgers?order=desc&limit=100"
-
-
-def records(data):
-    rows = data["_embedded"]["records"]
-    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
-        raise ValueError("expected an array of Horizon records")
-    return rows
-
-
-def fetch_pages(count, fetch):
-    combined = []
-    cursors = set()
-    url = URL
-    for index in range(count):
-        batch = records(fetch(url))
-        if not batch:
-            break
-        combined.extend(batch)
-        if index + 1 < count:
-            cursor = batch[-1]["paging_token"]
-            if not cursor or cursor in cursors:
-                raise ValueError("missing or stalled Horizon cursor")
-            cursors.add(cursor)
-            url = URL + "&" + urlencode({"cursor": cursor})
-    return {"_embedded": {"records": combined}}
-
-
-def natural(value):
-    if (
-        type(value) not in (str, int)
-        or not str(value).isascii()
-        or not str(value).isdigit()
-    ):
-        raise ValueError("expected a non-negative integer")
-    return int(value)
-
-
-def analyze(data):
-    rows = records(data)
-    seen = {}
-    duplicates = []
-    for row in rows:
-        n = natural(row["sequence"])
-        if not n or not all(
-            isinstance(row[k], str) and row[k] for k in ("hash", "prev_hash")
-        ):
-            raise ValueError("invalid ledger identity")
-        if n in seen:
-            if any(row[k] != seen[n][k] for k in ("hash", "prev_hash")):
-                raise ValueError(f"conflicting ledger {n}")
-            duplicates.append(n)
-        seen[n] = row
-    gaps, broken = [], []
-    ordered = sorted(seen)
-    for a, b in itertools.pairwise(ordered):
-        if b > a + 1:
-            gaps.append([a + 1, b - 1])
-        elif seen[b]["prev_hash"] != seen[a]["hash"]:
-            broken.append(b)
-    return {"gaps": gaps, "broken": broken, "duplicates": sorted(duplicates)}
-
-
-def fetch(url):
-    with urlopen(url, timeout=20) as response:
-        return json.load(response)
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--testnet",
-        action="store_true",
-        help="read from Stellar Testnet instead of stdin",
-    )
-    parser.add_argument(
-        "--check", action="store_true", help="exit 2 on anomalies or an empty export"
-    )
-    parser.add_argument(
-        "--pages",
-        type=int,
-        default=None,
-        help="fetch 1 to 20 Testnet pages of up to 100 records each",
-    )
-    args = parser.parse_args()
-    if args.pages is not None and (not args.testnet or not 1 <= args.pages <= 20):
-        parser.error("--pages requires --testnet and a value from 1 to 20")
-    try:
-        data = (
-            fetch_pages(args.pages or 1, fetch)
-            if args.testnet
-            else json.load(sys.stdin)
-        )
-        result = analyze(data)
-        failed = args.check and (not records(data) or any(result.values()))
-        print(json.dumps(result, indent=2, sort_keys=True))
-        return 2 if failed else 0
-    except (OSError, KeyError, ValueError, TypeError, ArithmeticError) as error:
-        print(f"Cannot process Horizon data: {error}", file=sys.stderr)
-        return 1
-
-
+__all__ = ["URL", "analyze", "fetch", "fetch_pages", "main", "natural", "records"]
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
