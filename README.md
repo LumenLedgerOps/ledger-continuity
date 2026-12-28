@@ -94,6 +94,36 @@ The workflow fixture arrives out of order. Sorting by sequence reveals a continu
 
 Gaps are inclusive. Broken lists the child sequence of each adjacent mismatch. Conflicting hashes or parents for a sequence make the input invalid. Check mode exits 2 for empty data, duplicates, gaps or broken links. Only internal gaps are detectable. A linked chain alone cannot prove authenticity.
 
+## Validate an expected ledger range
+
+Use inclusive `--first-sequence` and `--last-sequence` expectations to detect a missing prefix or suffix even when the exported ledgers form a continuous middle section. The optional `expected_range` report gives compact inclusive ranges for missing boundaries and records outside the expected bounds. `gaps` contains only internal gaps within the expected range. No missing sequence is individually enumerated.
+
+```sh
+python3 report.py --first-sequence 100 --last-sequence 105 --check < expected-range.json
+```
+
+The synthetic export is internally continuous from 102 through 104, but it is missing 100–101 at the start and 105 at the end. Sequences 99 and 106 are reported as extra. The command still prints the report and exits 2 because `--check` treats missing boundaries and extra records as continuity failures.
+
+```json
+{
+  "broken": [],
+  "duplicates": [],
+  "expected_range": {
+    "expected_first": 100,
+    "expected_last": 105,
+    "extra": [
+      [99, 99],
+      [106, 106]
+    ],
+    "missing_prefix": [100, 101],
+    "missing_suffix": [105, 105]
+  },
+  "gaps": []
+}
+```
+
+An empty export reports the expected interval as both a missing prefix and suffix. A singleton whose sequence matches both expectations passes `--check`. Either bound can also be supplied alone; unspecified bounds are `null` in the report. Inverted bounds and non-positive expected sequence numbers are rejected. Without either option, the original output and check behavior are unchanged.
+
 ## Read Stellar Testnet
 
 ```sh

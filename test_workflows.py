@@ -68,3 +68,80 @@ class WorkflowTests(unittest.TestCase):
         before = report.analyze(self.data)
         self.rows.reverse()
         self.assertEqual(report.analyze(self.data), before)
+
+    def test_expected_range_boundaries_and_extra_records(self):
+        self.data = json.loads(Path("expected-range.json").read_text())
+        result = self.cli(
+            "--first-sequence", "100", "--last-sequence", "105", "--check"
+        )
+        self.assertEqual(result.returncode, 2)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["gaps"], [])
+        self.assertEqual(
+            output["expected_range"],
+            {
+                "expected_first": 100,
+                "expected_last": 105,
+                "missing_prefix": [100, 101],
+                "missing_suffix": [105, 105],
+                "extra": [[99, 99], [106, 106]],
+            },
+        )
+
+    def test_expected_range_empty_export(self):
+        self.data = {"_embedded": {"records": []}}
+        result = self.cli(
+            "--check", "--first-sequence", "10", "--last-sequence", "12"
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(
+            json.loads(result.stdout)["expected_range"],
+            {
+                "expected_first": 10,
+                "expected_last": 12,
+                "missing_prefix": [10, 12],
+                "missing_suffix": [10, 12],
+                "extra": [],
+            },
+        )
+
+    def test_expected_range_singleton(self):
+        self.data = {
+            "_embedded": {
+                "records": [
+                    {"sequence": 7, "hash": "7", "prev_hash": "6"}
+                ]
+            }
+        }
+        result = self.cli(
+            "--check", "--first-sequence", "7", "--last-sequence", "7"
+        )
+        self.assertEqual(result.returncode, 0)
+        expected_range = json.loads(result.stdout)["expected_range"]
+        self.assertIsNone(expected_range["missing_prefix"])
+        self.assertIsNone(expected_range["missing_suffix"])
+
+    def test_expected_range_accepts_one_bound_at_a_time(self):
+        self.data = {
+            "_embedded": {
+                "records": [
+                    {"sequence": 6, "hash": "6", "prev_hash": "5"}
+                ]
+            }
+        }
+        first = json.loads(self.cli("--first-sequence", "5").stdout)
+        self.assertEqual(first["expected_range"]["missing_prefix"], [5, 5])
+        self.assertIsNone(first["expected_range"]["expected_last"])
+
+        last = json.loads(self.cli("--last-sequence", "7").stdout)
+        self.assertEqual(last["expected_range"]["missing_suffix"], [7, 7])
+        self.assertIsNone(last["expected_range"]["expected_first"])
+
+    def test_inverted_expected_range_rejected(self):
+        result = self.cli("--first-sequence", "5", "--last-sequence", "4")
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(result.stdout)
+        with self.assertRaisesRegex(ValueError, "must not exceed"):
+            report.analyze(self.data, 5, 4)
+        result = self.cli("--first-sequence", "0")
+        self.assertEqual(result.returncode, 2)
