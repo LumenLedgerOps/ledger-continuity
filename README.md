@@ -4,7 +4,7 @@ Detect missing ledger ranges, duplicate sequences and broken adjacent parent lin
 
 ## Spot a delayed ledger
 
-[Try the interactive demo](https://lumenledgerops.github.io/.github/#demo/ledger-continuity) · [Contributor task](https://github.com/LumenLedgerOps/ledger-continuity/issues/1)
+[Try the interactive demo](https://lumenledgerops.github.io/.github/#demo/ledger-continuity) · [Open issues](https://github.com/LumenLedgerOps/ledger-continuity/issues)
 
 With a 10-second limit, ledger 104 triggers a 16-second alert. Ledger 102 is missing, so the gap is excluded from timing.
 

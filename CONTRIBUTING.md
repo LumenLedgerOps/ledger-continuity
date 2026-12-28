@@ -1,12 +1,8 @@
 # Contributing to ledger-continuity
 
-## Validate expected ledger range boundaries
+## Find an open task
 
-A truncated export can contain a perfectly continuous middle section. Add optional inclusive first and last sequence expectations.
-
-Report missing prefixes and suffixes separately from internal gaps. Cover an empty export, a singleton, inverted bounds and extra records. Avoid enumerating every missing sequence. Integrate failures with --check.
-
-Check [open issues](https://github.com/LumenLedgerOps/ledger-continuity/issues) for current work. Other use cases are welcome.
+Browse [open issues](https://github.com/LumenLedgerOps/ledger-continuity/issues). Check for linked pull requests and recent discussion before starting. If you plan to work on an issue, describe your approach there so contributors can coordinate. To suggest a new feature, include a concrete Stellar workflow and a small synthetic example.
 
 ## Reproduce a problem
 
@@ -23,7 +19,7 @@ python3 -m unittest -v
 python3 report.py < example.json
 ```
 
-[Try the demo](https://lumenledgerops.github.io/.github/#demo/ledger-continuity) and compare it with the [first example in the README](README.md). See [issue #1](https://github.com/LumenLedgerOps/ledger-continuity/issues/1) for the task status and discussion. If you plan to work on it, share your approach there so other contributors can coordinate.
+[Try the demo](https://lumenledgerops.github.io/.github/#demo/ledger-continuity) and compare it with the [first example in the README](README.md).
 
 ## Submit a change
 
