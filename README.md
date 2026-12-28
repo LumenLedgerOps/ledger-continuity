@@ -2,6 +2,18 @@
 
 Detect missing ledger ranges, duplicate sequences and broken adjacent parent links in unordered exports. This checks linkage only and does not authenticate hashes.
 
+## Spot a delayed ledger
+
+[Try the interactive demo](https://lumenledgerops.github.io/.github/#demo/ledger-continuity) · [Contributor task](https://github.com/LumenLedgerOps/ledger-continuity/issues/1)
+
+With a 10-second limit, ledger 104 triggers a 16-second alert. Ledger 102 is missing, so the gap is excluded from timing.
+
+Choose **Download JSON** in the demo. From this repository, run the following with the downloaded file in your current directory. This example uses synthetic records and requires only Python 3.11 or newer.
+
+```sh
+python3 report.py --max-close-seconds 10 < ledger-continuity-demo.snapshot.json
+```
+
 ## Install the preview
 
 From a source checkout on Python 3.11 or newer, run these commands in a virtual environment. The installed command has no runtime dependencies beyond Python.
