@@ -46,6 +46,21 @@ def natural(value):
     return int(value)
 
 
+def parse_checkpoint(value):
+    try:
+        sequence_text, expected_hash = value.split(":", 1)
+        sequence = natural(sequence_text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "checkpoint must be a positive sequence and non-empty hash separated by ':'"
+        ) from error
+    if sequence == 0 or not expected_hash:
+        raise argparse.ArgumentTypeError(
+            "checkpoint must be a positive sequence and non-empty hash separated by ':'"
+        )
+    return sequence, expected_hash
+
+
 def analyze(data, first_sequence=None, last_sequence=None):
     if first_sequence is not None:
         first_sequence = natural(first_sequence)
@@ -131,6 +146,30 @@ def analyze(data, first_sequence=None, last_sequence=None):
     return result
 
 
+def checkpoint_result(data, sequence, expected_hash):
+    observed_hash = next(
+        (
+            row["hash"]
+            for row in records(data)
+            if natural(row["sequence"]) == sequence
+        ),
+        None,
+    )
+    status = (
+        "missing"
+        if observed_hash is None
+        else "match"
+        if observed_hash == expected_hash
+        else "mismatch"
+    )
+    return {
+        "sequence": sequence,
+        "expected_hash": expected_hash,
+        "observed_hash": observed_hash,
+        "status": status,
+    }
+
+
 def timing(data, limit):
     """Inspect elapsed seconds only between consecutive linked ledger closes."""
     if type(limit) is not int or limit < 1:
@@ -191,6 +230,12 @@ def main():
         "--check", action="store_true", help="exit 2 on anomalies or an empty export"
     )
     parser.add_argument(
+        "--checkpoint",
+        type=parse_checkpoint,
+        metavar="SEQUENCE:HASH",
+        help="verify one ledger against a caller-supplied sequence and hash",
+    )
+    parser.add_argument(
         "--first-sequence",
         type=natural,
         metavar="N",
@@ -245,6 +290,12 @@ def main():
             not records(data)
             or any(result[key] for key in ("gaps", "broken", "duplicates"))
         )
+        if args.checkpoint:
+            sequence, expected_hash = args.checkpoint
+            checkpoint = checkpoint_result(data, sequence, expected_hash)
+            result["checkpoint"] = checkpoint
+            if args.check and checkpoint["status"] != "match":
+                failed = True
         if args.check and "expected_range" in result:
             expected_range = result["expected_range"]
             if (

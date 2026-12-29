@@ -61,8 +61,66 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.cli("--check").returncode, 2)
         self.rows.clear()
         self.assertEqual(self.cli("--check").returncode, 2)
+        empty_checkpoint = self.cli("--checkpoint", "2:2", "--check")
+        self.assertEqual(empty_checkpoint.returncode, 2)
+        self.assertEqual(
+            json.loads(empty_checkpoint.stdout)["checkpoint"]["status"], "missing"
+        )
         self.data = json.loads(Path("workflow.json").read_text())
         self.assertEqual(self.cli("--check").returncode, 0)
+
+    def test_checkpoint_match_mismatch_and_missing(self):
+        self.data = json.loads(Path("workflow.json").read_text())
+        match = self.cli("--checkpoint", "2:2", "--check")
+        self.assertEqual(match.returncode, 0)
+        self.assertEqual(
+            json.loads(match.stdout)["checkpoint"],
+            {
+                "sequence": 2,
+                "expected_hash": "2",
+                "observed_hash": "2",
+                "status": "match",
+            },
+        )
+
+        mismatch = self.cli("--checkpoint", "2:wrong", "--check")
+        self.assertEqual(mismatch.returncode, 2)
+        self.assertEqual(
+            json.loads(mismatch.stdout)["checkpoint"]["observed_hash"], "2"
+        )
+        self.assertEqual(
+            json.loads(mismatch.stdout)["checkpoint"]["status"], "mismatch"
+        )
+
+        missing = self.cli("--checkpoint", "4:4", "--check")
+        self.assertEqual(missing.returncode, 2)
+        self.assertIsNone(
+            json.loads(missing.stdout)["checkpoint"]["observed_hash"]
+        )
+        self.assertEqual(json.loads(missing.stdout)["checkpoint"]["status"], "missing")
+
+    def test_checkpoint_does_not_clear_continuity_failures(self):
+        match = self.cli("--checkpoint", "2:2", "--check")
+        self.assertEqual(match.returncode, 2)
+        self.assertEqual(json.loads(match.stdout)["checkpoint"]["status"], "match")
+
+    def test_checkpoint_conflicting_duplicate_rejected(self):
+        self.data = json.loads(Path("workflow.json").read_text())
+        self.rows = self.data["_embedded"]["records"]
+        duplicate = dict(self.rows[0])
+        duplicate["hash"] = "conflict"
+        self.rows.append(duplicate)
+        result = self.cli("--checkpoint", "2:2", "--check")
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(result.stdout)
+        self.assertIn("conflicting ledger", result.stderr)
+
+    def test_checkpoint_validation_precedes_network_access(self):
+        for value in ("0:hash", "2:", "invalid"):
+            result = self.cli("--testnet", "--checkpoint", value)
+            with self.subTest(value=value):
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stdout)
 
     def test_order_independent(self):
         before = report.analyze(self.data)

@@ -124,6 +124,32 @@ The synthetic export is internally continuous from 102 through 104, but it is mi
 
 An empty export reports the expected interval as both a missing prefix and suffix. A singleton whose sequence matches both expectations passes `--check`. Either bound can also be supplied alone; unspecified bounds are `null` in the report. Inverted bounds and non-positive expected sequence numbers are rejected. Without either option, the original output and check behavior are unchanged.
 
+## Verify an operator-supplied checkpoint
+
+Use `--checkpoint SEQUENCE:HASH` to compare one ledger in the export with a sequence and hash obtained from a trusted source. The hash is treated as an opaque string; the tool does not discover checkpoints or cryptographically verify hashes.
+
+```sh
+python3 report.py --checkpoint 2:2 --check < workflow.json
+```
+
+The workflow export is unordered, but ledger 2 is present with hash `2`, so the checkpoint matches:
+
+```json
+{
+  "broken": [],
+  "checkpoint": {
+    "expected_hash": "2",
+    "observed_hash": "2",
+    "sequence": 2,
+    "status": "match"
+  },
+  "duplicates": [],
+  "gaps": []
+}
+```
+
+A different hash reports `mismatch`; a sequence absent from the export reports `missing` and has a null `observed_hash`. With `--check`, either result exits 2 while still printing JSON. A match does not override existing continuity or timing failures. Invalid checkpoints are rejected before any network request.
+
 ## Read Stellar Testnet
 
 ```sh
